@@ -1,10 +1,90 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zalando/go-keyring"
 )
+
+func TestEndpointOverridesPersistence(t *testing.T) {
+	t.Run("omitted by default", func(t *testing.T) {
+		setup(t)
+		if err := Save("test-key", "acme"); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "endpointOverrides") {
+			t.Fatalf("unexpected endpointOverrides in default config: %s", data)
+		}
+	})
+	t.Run("preserved by auth changes", func(t *testing.T) {
+		setup(t)
+		configPath := filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml")
+		if err := os.WriteFile(configPath, []byte("teams: [staging]\nendpointOverrides:\n  staging: https://staging.example/api/v1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, action := range []func() error{
+			func() error { return Save("staging-key", "staging") },
+			func() error { return SetActiveTeam("staging") },
+			func() error { return Delete("staging") },
+		} {
+			if err := action(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(configPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), "staging: https://staging.example/api/v1") {
+				t.Fatalf("endpoint override lost: %s", data)
+			}
+		}
+	})
+}
+
+func TestSaveEndpointOverride(t *testing.T) {
+	for _, tt := range []struct {
+		name, endpoint, existing, want string
+	}{
+		{name: "saves custom endpoint", endpoint: "https://staging.example/api/v1", want: "https://staging.example/api/v1"},
+		{name: "omits default endpoint", endpoint: DefaultEndpointURL},
+		{name: "omits unset endpoint"},
+		{name: "preserves existing when unset", existing: "https://old.example/api/v1", want: "https://old.example/api/v1"},
+		{name: "updates existing override", existing: "https://old.example/api/v1", endpoint: "https://staging.example/api/v1", want: "https://staging.example/api/v1"},
+		{name: "clears override for explicit default", existing: "https://old.example/api/v1", endpoint: DefaultEndpointURL},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t)
+			t.Setenv("LOOPS_ENDPOINT_URL", tt.endpoint)
+			pc := &PersistentConfig{EndpointOverrides: map[string]string{"other": "https://other.example/api/v1"}}
+			if tt.existing != "" {
+				pc.EndpointOverrides["staging"] = tt.existing
+			}
+			if err := SavePersistentConfig(pc); err != nil {
+				t.Fatal(err)
+			}
+			if err := Save("staging-key", "staging"); err != nil {
+				t.Fatal(err)
+			}
+			pc, err := LoadPersistentConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := pc.EndpointOverrides["staging"]; got != tt.want {
+				t.Errorf("endpoint override: got %q, want %q", got, tt.want)
+			}
+			if got := pc.EndpointOverrides["other"]; got != "https://other.example/api/v1" {
+				t.Errorf("other team's override changed: %q", got)
+			}
+		})
+	}
+}
 
 func setup(t *testing.T) {
 	t.Helper()

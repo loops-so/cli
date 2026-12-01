@@ -70,4 +70,28 @@ When multiple keys are available, the CLI resolves them in this order:
 | Variable | Description |
 | --- | --- |
 | `LOOPS_API_KEY` | API key to use directly — useful for CI or when keyring storage isn't available. |
+| `LOOPS_ENDPOINT_URL` | API base URL override, including `/api/v1`. Takes precedence over configured team endpoints. |
 | `NO_COLOR` | Set to `1` to disable color output. `0` or unset leaves color on. |
+
+## Endpoint overrides
+
+To save a different API host for a named team, set `LOOPS_ENDPOINT_URL` when logging in:
+
+```sh
+LOOPS_ENDPOINT_URL=https://app.l3s.email/api/v1 loops auth login staging-primary
+```
+
+Login saves a nondefault endpoint in the optional `endpointOverrides` map in `config.yml`. Leaving the variable unset preserves an existing override; explicitly setting it to `https://app.loops.so/api/v1` removes that team's override. This also applies to `--skip-verify`.
+
+You can also edit the map directly. On macOS, the config directory is `~/Library/Application Support/loops`; `LOOPS_CONFIG_DIR` overrides the directory.
+
+```yaml
+activeTeam: staging
+teams:
+  - production
+  - staging
+endpointOverrides:
+  staging: https://staging.example.com/api/v1
+```
+
+The selected team (`--team`, the active team, or the only stored team) determines the endpoint override. Login uses the name being saved. `LOOPS_ENDPOINT_URL` takes precedence; teams without an override use `https://app.loops.so/api/v1`. The map is omitted by default.

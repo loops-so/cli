@@ -19,35 +19,46 @@ type Config struct {
 	Debug       bool
 }
 
-func EndpointURL() string {
+func EndpointURL(team string) (string, error) {
+	pc, err := LoadPersistentConfig()
+	if err != nil {
+		return "", err
+	}
+	return endpointURL(team, pc), nil
+}
+
+func endpointURL(team string, pc *PersistentConfig) string {
 	if v := os.Getenv("LOOPS_ENDPOINT_URL"); v != "" {
+		return v
+	}
+	if v := pc.EndpointOverrides[team]; v != "" {
 		return v
 	}
 	return DefaultEndpointURL
 }
 
 func Load(teamOverride string) (*Config, error) {
-	cfg := &Config{
-		EndpointURL: EndpointURL(),
-	}
-
-	if v := os.Getenv("LOOPS_API_KEY"); v != "" {
-		cfg.APIKey = v
-		return cfg, nil
+	pc, err := LoadPersistentConfig()
+	if err != nil {
+		return nil, err
 	}
 
 	team := teamOverride
 	if team == "" {
-		pc, err := LoadPersistentConfig()
-		if err != nil {
-			return nil, err
-		}
 		team = pc.ActiveTeam
 
 		// if there is only one key, use it even if its not active
 		if team == "" && len(pc.Teams) == 1 {
 			team = pc.Teams[0]
 		}
+	}
+
+	cfg := &Config{
+		EndpointURL: endpointURL(team, pc),
+	}
+	if v := os.Getenv("LOOPS_API_KEY"); v != "" {
+		cfg.APIKey = v
+		return cfg, nil
 	}
 
 	if team != "" {

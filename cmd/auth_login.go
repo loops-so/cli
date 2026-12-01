@@ -66,7 +66,11 @@ func runAuthLogin(apiKey, name string, skipVerify bool) (*loops.APIKeyResponse, 
 		}
 		return nil, nil
 	}
-	result, err := newAPIClient(&config.Config{EndpointURL: config.EndpointURL(), APIKey: apiKey, Debug: debugFlag}).GetAPIKey(context.Background())
+	endpoint, err := config.EndpointURL(name)
+	if err != nil {
+		return nil, err
+	}
+	result, err := newAPIClient(&config.Config{EndpointURL: endpoint, APIKey: apiKey, Debug: debugFlag}).GetAPIKey(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("API key verification failed: %w", err)
 	}

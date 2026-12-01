@@ -12,8 +12,9 @@ import (
 )
 
 type PersistentConfig struct {
-	ActiveTeam string   `yaml:"activeTeam"`
-	Teams      []string `yaml:"teams"`
+	ActiveTeam        string            `yaml:"activeTeam"`
+	Teams             []string          `yaml:"teams"`
+	EndpointOverrides map[string]string `yaml:"endpointOverrides,omitempty"`
 }
 
 type KeyEntry struct {
@@ -80,6 +81,16 @@ func Save(apiKey, name string) error {
 	}
 	if !slices.Contains(pc.Teams, name) {
 		pc.Teams = append(pc.Teams, name)
+	}
+	if endpoint := os.Getenv("LOOPS_ENDPOINT_URL"); endpoint != "" {
+		if endpoint == DefaultEndpointURL {
+			delete(pc.EndpointOverrides, name)
+		} else {
+			if pc.EndpointOverrides == nil {
+				pc.EndpointOverrides = make(map[string]string)
+			}
+			pc.EndpointOverrides[name] = endpoint
+		}
 	}
 	pc.ActiveTeam = name
 	return SavePersistentConfig(pc)

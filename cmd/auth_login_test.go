@@ -2,13 +2,49 @@ package cmd
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/loops-so/cli/internal/config"
 	"github.com/loops-so/loops-go"
 )
 
 func TestRunAuthLogin(t *testing.T) {
+	t.Run("persists endpoint after verification", func(t *testing.T) {
+		serveJSON(t, http.StatusOK, `{"teamName":"Staging"}`)
+		endpoint := os.Getenv("LOOPS_ENDPOINT_URL")
+		if _, err := runAuthLogin("test-key", "staging", false); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("LOOPS_ENDPOINT_URL", "")
+		resolved, err := config.Load("staging")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolved.EndpointURL != endpoint {
+			t.Errorf("endpoint: got %q, want %q", resolved.EndpointURL, endpoint)
+		}
+	})
+
+	t.Run("uses named team endpoint before saving credentials", func(t *testing.T) {
+		serveJSON(t, http.StatusOK, `{"teamName":"Staging"}`)
+		endpoint := os.Getenv("LOOPS_ENDPOINT_URL")
+		t.Setenv("LOOPS_ENDPOINT_URL", "")
+		data := "activeTeam: production\nteams: [production]\nendpointOverrides:\n  staging: " + endpoint + "\n"
+		if err := os.WriteFile(filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml"), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, err := runAuthLogin("test-key", "staging", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.TeamName != "Staging" {
+			t.Errorf("got team %q, want Staging", result.TeamName)
+		}
+	})
+
 	t.Run("saves key and returns team name", func(t *testing.T) {
 		serveJSON(t, http.StatusOK, `{"teamName":"Acme"}`)
 		result, err := runAuthLogin("test-key", "acme", false)
@@ -27,6 +63,13 @@ func TestRunAuthLogin(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
+		pc, err := config.LoadPersistentConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pc.Teams) != 0 || len(pc.EndpointOverrides) != 0 {
+			t.Fatalf("failed login saved configuration: %+v", pc)
+		}
 	})
 
 	t.Run("returns error when name is empty", func(t *testing.T) {
@@ -39,12 +82,21 @@ func TestRunAuthLogin(t *testing.T) {
 
 	t.Run("skip-verify saves key without calling api", func(t *testing.T) {
 		mockKeyring(t)
+		t.Setenv("LOOPS_ENDPOINT_URL", "https://staging.example/api/v1")
 		result, err := runAuthLogin("test-key", "acme", true)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if result != nil {
 			t.Errorf("expected nil result, got %+v", result)
+		}
+		t.Setenv("LOOPS_ENDPOINT_URL", "")
+		resolved, err := config.Load("acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolved.EndpointURL != "https://staging.example/api/v1" {
+			t.Errorf("endpoint: got %q, want staging override", resolved.EndpointURL)
 		}
 	})
 }
