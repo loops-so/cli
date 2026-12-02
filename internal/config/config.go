@@ -3,7 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
 
 	"github.com/zalando/go-keyring"
 )
@@ -19,29 +21,51 @@ type Config struct {
 	Debug       bool
 }
 
-func EndpointURL() string {
-	if v := os.Getenv("LOOPS_ENDPOINT_URL"); v != "" {
+func EndpointURL(team string) (string, error) {
+	pc, err := LoadPersistentConfig()
+	if err != nil {
+		return "", err
+	}
+	return endpointURL(team, pc), nil
+}
+
+func endpointURL(team string, pc *PersistentConfig) string {
+	if v := normalizeEndpointURL(os.Getenv("LOOPS_ENDPOINT_URL")); v != "" {
 		return v
+	}
+	if pc != nil {
+		if v := normalizeEndpointURL(pc.EndpointOverrides[team]); v != "" {
+			return v
+		}
 	}
 	return DefaultEndpointURL
 }
 
+func normalizeEndpointURL(endpoint string) string {
+	endpoint = strings.TrimSpace(endpoint)
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return endpoint
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	parsed.Path = strings.TrimRight(parsed.Path, "/")
+	parsed.RawPath = strings.TrimRight(parsed.RawPath, "/")
+	return parsed.String()
+}
+
 func Load(teamOverride string) (*Config, error) {
-	cfg := &Config{
-		EndpointURL: EndpointURL(),
+	if v := os.Getenv("LOOPS_API_KEY"); v != "" {
+		return &Config{APIKey: v, EndpointURL: endpointURL("", nil)}, nil
 	}
 
-	if v := os.Getenv("LOOPS_API_KEY"); v != "" {
-		cfg.APIKey = v
-		return cfg, nil
+	pc, err := LoadPersistentConfig()
+	if err != nil {
+		return nil, err
 	}
 
 	team := teamOverride
 	if team == "" {
-		pc, err := LoadPersistentConfig()
-		if err != nil {
-			return nil, err
-		}
 		team = pc.ActiveTeam
 
 		// if there is only one key, use it even if its not active
@@ -50,6 +74,9 @@ func Load(teamOverride string) (*Config, error) {
 		}
 	}
 
+	cfg := &Config{
+		EndpointURL: endpointURL(team, pc),
+	}
 	if team != "" {
 		key, err := keyring.Get(keyringService, "key:"+team)
 		if err != nil && !errors.Is(err, keyring.ErrNotFound) {

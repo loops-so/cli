@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/loops-so/cli/internal/config"
@@ -53,9 +54,12 @@ func runAuthStatus() (*config.Config, *loops.APIKeyResponse, *config.PersistentC
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("API key verification failed: %w", err)
 	}
-	pc, err := config.LoadPersistentConfig()
-	if err != nil {
-		return nil, nil, nil, err
+	pc := &config.PersistentConfig{}
+	if os.Getenv("LOOPS_API_KEY") == "" {
+		pc, err = config.LoadPersistentConfig()
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	return cfg, keyResp, pc, nil
 }

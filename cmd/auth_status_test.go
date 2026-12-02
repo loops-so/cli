@@ -2,10 +2,25 @@ package cmd
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
 func TestRunAuthStatus(t *testing.T) {
+	t.Run("ignores malformed config with environment credentials", func(t *testing.T) {
+		serveJSON(t, http.StatusOK, `{"teamName":"Env Team"}`)
+		if err := os.WriteFile(filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml"), []byte("invalid: [yaml"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, response, pc, err := runAuthStatus()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.TeamName != "Env Team" || pc.ActiveTeam != "" {
+			t.Fatalf("unexpected status: %+v, %+v", response, pc)
+		}
+	})
 	t.Run("returns config and team name", func(t *testing.T) {
 		serveJSON(t, http.StatusOK, `{"teamName":"Acme"}`)
 		cfg, keyResp, pc, err := runAuthStatus()

@@ -22,13 +22,14 @@ var authListCmd = &cobra.Command{
 
 		if isJSONOutput() {
 			type jsonEntry struct {
-				Name   string `json:"name"`
-				APIKey string `json:"apiKey"`
-				Active bool   `json:"active"`
+				Name        string `json:"name"`
+				APIKey      string `json:"apiKey"`
+				Active      bool   `json:"active"`
+				EndpointURL string `json:"endpointUrl,omitempty"`
 			}
 			out := make([]jsonEntry, len(entries))
 			for i, e := range entries {
-				out[i] = jsonEntry{e.Name, maskKey(e.APIKey), e.Name == activeTeam}
+				out[i] = jsonEntry{e.Name, maskKey(e.APIKey), e.Name == activeTeam, e.EndpointURL}
 			}
 			return printJSON(cmd.OutOrStdout(), out)
 		}
@@ -39,13 +40,31 @@ var authListCmd = &cobra.Command{
 		}
 
 		headers := []string{"NAME", "ACTIVE", "API KEY"}
+		showEndpoint := false
+		for _, e := range entries {
+			if e.EndpointURL != "" {
+				showEndpoint = true
+				break
+			}
+		}
+		if showEndpoint {
+			headers = append(headers, "ENDPOINT URL")
+		}
 		rows := make([][]string, 0, len(entries))
 		for _, e := range entries {
 			active := ""
 			if e.Name == activeTeam {
 				active = "*"
 			}
-			rows = append(rows, []string{e.Name, active, maskKey(e.APIKey)})
+			row := []string{e.Name, active, maskKey(e.APIKey)}
+			if showEndpoint {
+				endpoint := e.EndpointURL
+				if endpoint == "" {
+					endpoint = config.DefaultEndpointURL
+				}
+				row = append(row, endpoint)
+			}
+			rows = append(rows, row)
 		}
 
 		if isPicking(cmd) {

@@ -1,10 +1,77 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/zalando/go-keyring"
 )
+
+func TestLoadEndpointOverrides(t *testing.T) {
+	for _, tt := range []struct {
+		name, activeTeam, teamOverride, envEndpoint, want string
+		teams                                             string
+	}{
+		{name: "active team", activeTeam: "staging", teams: "[production, staging]", want: "https://staging.example/api/v1"},
+		{name: "explicit team", activeTeam: "production", teamOverride: "staging", teams: "[production, staging]", want: "https://staging.example/api/v1"},
+		{name: "sole team", teams: "[staging]", want: "https://staging.example/api/v1"},
+		{name: "team without override", activeTeam: "production", teams: "[production, staging]", want: DefaultEndpointURL},
+		{name: "no selected team", teams: "[production, staging]", want: DefaultEndpointURL},
+		{name: "environment wins", activeTeam: "staging", teams: "[staging]", envEndpoint: "https://env.example/api/v1", want: "https://env.example/api/v1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t)
+			t.Setenv("LOOPS_API_KEY", "")
+			keyring.Set(keyringService, "key:staging", "staging-key")
+			keyring.Set(keyringService, "key:production", "production-key")
+			if tt.name == "no selected team" {
+				t.Setenv("LOOPS_API_KEY", "env-key")
+			}
+			t.Setenv("LOOPS_ENDPOINT_URL", tt.envEndpoint)
+			data := "activeTeam: " + tt.activeTeam + "\nteams: " + tt.teams + "\nendpointOverrides:\n  staging: https://staging.example/api/v1\n"
+			if err := os.WriteFile(filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml"), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(tt.teamOverride)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.EndpointURL != tt.want {
+				t.Errorf("endpoint: got %q, want %q", cfg.EndpointURL, tt.want)
+			}
+		})
+	}
+}
+
+func TestEnvironmentKeyIgnoresConfig(t *testing.T) {
+	for _, configData := range []string{
+		"activeTeam: staging\nteams: [staging]\nendpointOverrides:\n  staging: https://stored.example/api/v1\n",
+		"invalid: [yaml",
+	} {
+		for _, endpoint := range []string{"", " https://ENV.example/api/v1/ "} {
+			t.Run(configData+endpoint, func(t *testing.T) {
+				setup(t)
+				t.Setenv("LOOPS_API_KEY", "env-key")
+				t.Setenv("LOOPS_ENDPOINT_URL", endpoint)
+				if err := os.WriteFile(filepath.Join(os.Getenv("LOOPS_CONFIG_DIR"), "config.yml"), []byte(configData), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				cfg, err := Load("staging")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := DefaultEndpointURL
+				if endpoint != "" {
+					want = "https://env.example/api/v1"
+				}
+				if cfg.APIKey != "env-key" || cfg.EndpointURL != want {
+					t.Errorf("got %+v, want env key with endpoint %q", cfg, want)
+				}
+			})
+		}
+	}
+}
 
 func TestLoad(t *testing.T) {
 	t.Run("errors when no credentials are set", func(t *testing.T) {
