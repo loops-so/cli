@@ -18,8 +18,9 @@ type PersistentConfig struct {
 }
 
 type KeyEntry struct {
-	Name   string
-	APIKey string
+	Name        string
+	APIKey      string
+	EndpointURL string
 }
 
 func configFilePath() (string, error) {
@@ -82,7 +83,7 @@ func Save(apiKey, name string) error {
 	if !slices.Contains(pc.Teams, name) {
 		pc.Teams = append(pc.Teams, name)
 	}
-	if endpoint := os.Getenv("LOOPS_ENDPOINT_URL"); endpoint != "" {
+	if endpoint := normalizeEndpointURL(os.Getenv("LOOPS_ENDPOINT_URL")); endpoint != "" {
 		if endpoint == DefaultEndpointURL {
 			delete(pc.EndpointOverrides, name)
 		} else {
@@ -119,7 +120,7 @@ func ListKeys() ([]KeyEntry, error) {
 		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return nil, fmt.Errorf("could not read key %q: %w", name, err)
 		}
-		entries = append(entries, KeyEntry{Name: name, APIKey: key})
+		entries = append(entries, KeyEntry{Name: name, APIKey: key, EndpointURL: normalizeEndpointURL(pc.EndpointOverrides[name])})
 	}
 	return entries, nil
 }
@@ -154,6 +155,7 @@ func Delete(name string) error {
 		return err
 	}
 	pc.Teams = slices.DeleteFunc(pc.Teams, func(t string) bool { return t == name })
+	delete(pc.EndpointOverrides, name)
 	if pc.ActiveTeam == name {
 		pc.ActiveTeam = ""
 	}

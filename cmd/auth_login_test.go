@@ -1,15 +1,41 @@
 package cmd
 
 import (
+	"bytes"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/loops-so/cli/internal/config"
 	"github.com/loops-so/loops-go"
 )
+
+func TestAuthLoginReportsEndpoint(t *testing.T) {
+	for _, format := range []outputFlag{"text", "json"} {
+		t.Run(string(format), func(t *testing.T) {
+			mockKeyring(t)
+			t.Setenv("LOOPS_ENDPOINT_URL", "https://staging.example/api/v1")
+			if _, err := runAuthLogin("staging-secret", "staging", true); err != nil {
+				t.Fatal(err)
+			}
+			previous := outputFormat
+			outputFormat = format
+			t.Cleanup(func() { outputFormat = previous })
+			command := *loginCmd
+			var out bytes.Buffer
+			command.SetOut(&out)
+			if err := printAuthLoginResult(&command, "staging", nil); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "https://staging.example/api/v1") || strings.Contains(out.String(), "staging-secret") {
+				t.Fatalf("expected saved endpoint without credentials: %s", out.String())
+			}
+		})
+	}
+}
 
 func TestRunAuthLogin(t *testing.T) {
 	t.Run("persists endpoint after verification", func(t *testing.T) {
@@ -19,6 +45,7 @@ func TestRunAuthLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("LOOPS_ENDPOINT_URL", "")
+		t.Setenv("LOOPS_API_KEY", "")
 		resolved, err := config.Load("staging")
 		if err != nil {
 			t.Fatal(err)
@@ -91,6 +118,7 @@ func TestRunAuthLogin(t *testing.T) {
 			t.Errorf("expected nil result, got %+v", result)
 		}
 		t.Setenv("LOOPS_ENDPOINT_URL", "")
+		t.Setenv("LOOPS_API_KEY", "")
 		resolved, err := config.Load("acme")
 		if err != nil {
 			t.Fatal(err)

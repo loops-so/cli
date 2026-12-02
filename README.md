@@ -81,7 +81,7 @@ To save a different API host for a named team, set `LOOPS_ENDPOINT_URL` when log
 LOOPS_ENDPOINT_URL=https://app.l3s.email/api/v1 loops auth login staging-primary
 ```
 
-Login saves a nondefault endpoint in the optional `endpointOverrides` map in `config.yml`. Leaving the variable unset preserves an existing override; explicitly setting it to `https://app.loops.so/api/v1` removes that team's override. This also applies to `--skip-verify`.
+Login saves a nondefault endpoint in the optional `endpointOverrides` map in `config.yml` and reports it in the confirmation. Leaving the variable unset preserves an existing override; explicitly setting it to `https://app.loops.so/api/v1` removes that team's override. This also applies to `--skip-verify`. URL comparisons ignore surrounding whitespace, trailing slashes, and scheme/hostname case, while preserving path case.
 
 You can also edit the map directly. On macOS, the config directory is `~/Library/Application Support/loops`; `LOOPS_CONFIG_DIR` overrides the directory.
 
@@ -94,4 +94,6 @@ endpointOverrides:
   staging: https://staging.example.com/api/v1
 ```
 
-The selected team (`--team`, the active team, or the only stored team) determines the endpoint override. Login uses the name being saved. `LOOPS_ENDPOINT_URL` takes precedence; teams without an override use `https://app.loops.so/api/v1`. The map is omitted by default.
+The selected team (`--team`, the active team, or the only stored team) determines the endpoint override. Login uses the name being saved. `LOOPS_ENDPOINT_URL` takes precedence; teams without an override use `https://app.loops.so/api/v1`. When `LOOPS_API_KEY` is set, saved config is ignored entirely: the endpoint comes from `LOOPS_ENDPOINT_URL` or the default. The map is omitted by default.
+
+`loops auth list` shows an endpoint URL column when a stored team has an override; JSON entries include `endpointUrl` only for teams with overrides. `loops auth logout <name>` removes that team's stored key and endpoint override.

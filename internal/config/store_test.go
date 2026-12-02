@@ -32,7 +32,6 @@ func TestEndpointOverridesPersistence(t *testing.T) {
 		for _, action := range []func() error{
 			func() error { return Save("staging-key", "staging") },
 			func() error { return SetActiveTeam("staging") },
-			func() error { return Delete("staging") },
 		} {
 			if err := action(); err != nil {
 				t.Fatal(err)
@@ -54,6 +53,8 @@ func TestSaveEndpointOverride(t *testing.T) {
 	}{
 		{name: "saves custom endpoint", endpoint: "https://staging.example/api/v1", want: "https://staging.example/api/v1"},
 		{name: "omits default endpoint", endpoint: DefaultEndpointURL},
+		{name: "normalizes default endpoint", endpoint: " HTTPS://APP.LOOPS.SO/api/v1/// ", existing: "https://old.example/api/v1"},
+		{name: "normalizes custom endpoint preserving path case", endpoint: " HTTPS://STAGING.EXAMPLE/api/V1/// ", want: "https://staging.example/api/V1"},
 		{name: "omits unset endpoint"},
 		{name: "preserves existing when unset", existing: "https://old.example/api/v1", want: "https://old.example/api/v1"},
 		{name: "updates existing override", existing: "https://old.example/api/v1", endpoint: "https://staging.example/api/v1", want: "https://staging.example/api/v1"},
@@ -83,6 +84,36 @@ func TestSaveEndpointOverride(t *testing.T) {
 				t.Errorf("other team's override changed: %q", got)
 			}
 		})
+	}
+}
+
+func TestDeleteEndpointOverride(t *testing.T) {
+	setup(t)
+	pc := &PersistentConfig{
+		ActiveTeam:        "staging",
+		Teams:             []string{"staging", "other"},
+		EndpointOverrides: map[string]string{"staging": "https://staging.example/api/v1", "other": "https://other.example/api/v1"},
+	}
+	if err := SavePersistentConfig(pc); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete("staging"); err != nil {
+		t.Fatal(err)
+	}
+	pc, err := LoadPersistentConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := pc.EndpointOverrides["staging"]; exists {
+		t.Fatal("deleted team's endpoint override remains")
+	}
+	if pc.EndpointOverrides["other"] != "https://other.example/api/v1" {
+		t.Fatal("other team's override changed")
+	}
+	t.Setenv("LOOPS_ENDPOINT_URL", "")
+	endpoint, err := EndpointURL("staging")
+	if err != nil || endpoint != DefaultEndpointURL {
+		t.Fatalf("reused name resolves to %q, %v; want default", endpoint, err)
 	}
 }
 

@@ -40,20 +40,27 @@ var loginCmd = &cobra.Command{
 			return err
 		}
 
-		if isJSONOutput() {
-			msg := fmt.Sprintf("API key saved as %q", name)
-			if result != nil {
-				msg = fmt.Sprintf("Authenticated as team: %s", result.TeamName)
-			}
-			return printJSON(cmd.OutOrStdout(), Result{Success: true, Message: msg})
-		}
-		if result != nil {
-			fmt.Fprintf(cmd.OutOrStdout(), "API key saved as %q. Authenticated as team: %s\n", name, result.TeamName)
-		} else {
-			fmt.Fprintf(cmd.OutOrStdout(), "API key saved as %q.\n", name)
-		}
-		return nil
+		return printAuthLoginResult(cmd, name, result)
 	},
+}
+
+func printAuthLoginResult(cmd *cobra.Command, name string, result *loops.APIKeyResponse) error {
+	pc, err := config.LoadPersistentConfig()
+	if err != nil {
+		return err
+	}
+	msg := fmt.Sprintf("API key saved as %q.", name)
+	if result != nil {
+		msg += fmt.Sprintf(" Authenticated as team: %s", result.TeamName)
+	}
+	if endpoint := pc.EndpointOverrides[name]; endpoint != "" {
+		msg += fmt.Sprintf(" Endpoint override: %s", endpoint)
+	}
+	if isJSONOutput() {
+		return printJSON(cmd.OutOrStdout(), Result{Success: true, Message: msg})
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), msg)
+	return nil
 }
 
 func runAuthLogin(apiKey, name string, skipVerify bool) (*loops.APIKeyResponse, error) {
