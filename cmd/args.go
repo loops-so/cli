@@ -57,6 +57,31 @@ func wrapArgsWithNames(cmd *cobra.Command) {
 	}
 }
 
+// rejectUnknownSubcommands makes the command groups under root fail on a
+// subcommand they don't have. Cobra only does this for the root command; for
+// the others it prints help and exits 0. The completion group isn't covered,
+// because fang adds it later, when it executes root.
+func rejectUnknownSubcommands(root *cobra.Command) {
+	for _, c := range root.Commands() {
+		if !c.HasSubCommands() {
+			continue
+		}
+		c.Args = cobra.NoArgs
+		c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+		c.SetFlagErrorFunc(groupFlagError)
+		rejectUnknownSubcommands(c)
+	}
+}
+
+// groupFlagError reports the unknown subcommand in `group unknown --flag`
+// instead of the flag that was meant for it.
+func groupFlagError(cmd *cobra.Command, err error) error {
+	if cmd.HasSubCommands() && cmd.Flags().NArg() > 0 {
+		return cobra.NoArgs(cmd, cmd.Flags().Args())
+	}
+	return err
+}
+
 func requiredArgNames(use string) []string {
 	matches := requiredArgRe.FindAllStringSubmatch(use, -1)
 	names := make([]string, len(matches))

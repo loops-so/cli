@@ -70,6 +70,7 @@ func Execute() {
 	}()
 
 	wrapArgsWithNames(rootCmd)
+	rejectUnknownSubcommands(rootCmd)
 
 	err := fang.Execute(
 		context.Background(),

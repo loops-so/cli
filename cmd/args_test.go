@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"bytes"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -95,6 +97,59 @@ func TestWrapArgsWithNames_RecursesIntoChildren(t *testing.T) {
 	}
 	if got, want := err.Error(), `required argument(s) "event" not set`; got != want {
 		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func TestRejectUnknownSubcommands(t *testing.T) {
+	newRoot := func() *cobra.Command {
+		root := &cobra.Command{Use: "loops", SilenceErrors: true, SilenceUsage: true}
+		contacts := &cobra.Command{Use: "contacts"}
+		suppression := &cobra.Command{Use: "suppression"}
+		check := &cobra.Command{Use: "check", Run: func(*cobra.Command, []string) {}}
+		suppression.AddCommand(check)
+		contacts.AddCommand(suppression)
+		root.AddCommand(contacts)
+		rejectUnknownSubcommands(root)
+		return root
+	}
+
+	for _, tt := range []struct {
+		args     string
+		wantErr  string
+		wantHelp bool
+	}{
+		{args: "contacts", wantHelp: true},
+		{args: "contacts --help", wantHelp: true},
+		{args: "contacts suppression", wantHelp: true},
+		{args: "contacts suppression check"},
+		{args: "contacts nope", wantErr: `unknown command "nope" for "loops contacts"`},
+		{args: "contacts nope arg", wantErr: `unknown command "nope" for "loops contacts"`},
+		{args: "contacts nope --email a@b.com", wantErr: `unknown command "nope" for "loops contacts"`},
+		{args: "contacts suppression nope", wantErr: `unknown command "nope" for "loops contacts suppression"`},
+		{args: "contacts --nope", wantErr: "unknown flag: --nope"},
+	} {
+		t.Run(tt.args, func(t *testing.T) {
+			var out bytes.Buffer
+			root := newRoot()
+			root.SetOut(&out)
+			root.SetArgs(strings.Fields(tt.args))
+
+			gotErr := ""
+			if err := root.Execute(); err != nil {
+				gotErr = err.Error()
+			}
+			if gotErr != tt.wantErr {
+				t.Errorf("err = %q, want %q", gotErr, tt.wantErr)
+			}
+			if got := strings.Contains(out.String(), "Available Commands:"); got != tt.wantHelp {
+				t.Errorf("printed help = %v, want %v", got, tt.wantHelp)
+			}
+		})
+	}
+
+	contacts := findAgentCommand(buildAgentContext(newRoot()).Commands, "contacts")
+	if contacts == nil || contacts.Runnable {
+		t.Errorf("agent context = %+v, want a group that is not runnable", contacts)
 	}
 }
 

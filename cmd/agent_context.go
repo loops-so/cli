@@ -102,7 +102,7 @@ func walkChildren(parent *cobra.Command, parentPath []string, rootPersistent map
 			Short:      c.Short,
 			Long:       c.Long,
 			Hidden:     c.Hidden,
-			Runnable:   c.RunE != nil || c.Run != nil,
+			Runnable:   c.Runnable() && !c.HasSubCommands(),
 			Args:       parsePositionals(c.Use),
 			Flags:      walkLocalFlags(c, rootPersistent),
 			FlagGroups: extractFlagGroups(c),
