@@ -14,6 +14,15 @@
 #   JavaScript SDK (when used by the current project): npm install loops@latest
 #   The wizard installs the CLI and skills; SDK updates are project-specific.
 #
+# Loops account and API key:
+#   MCP connections need a Loops account. The CLI and SDKs also need an API key.
+#   A person has to create both in a browser.
+#   Sign up: https://app.loops.so/register
+#   Create a key: https://app.loops.so/settings?page=api
+#   Set the key as LOOPS_API_KEY where the CLI runs, or store it with:
+#   loops auth login my-team (my-team is a name you choose for the key)
+#   Check it with: loops api-key
+#
 # Claude (web, desktop, or Cowork):
 #   https://claude.ai/directory/connectors/loops
 #   Add the Loops connector, sign in, and enable it in the conversation.
@@ -56,4 +65,13 @@
 set -e
 
 curl -fsSL https://install.loops.so/cli | bash
+
+echo ""
+echo "The CLI needs a Loops account and an API key. If you haven't already:"
+echo "1. Sign up: https://app.loops.so/register"
+echo "2. Create a key: https://app.loops.so/settings?page=api"
+echo "3. Set the key as LOOPS_API_KEY, or run: loops auth login my-team"
+echo "   (my-team is a name you choose for the key)"
+echo ""
+
 curl -fsSL https://install.loops.so/skills | bash
