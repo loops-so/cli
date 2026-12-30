@@ -37,6 +37,16 @@ func TestAuthLoginReportsEndpoint(t *testing.T) {
 	}
 }
 
+func TestAuthLoginNeedsTerminal(t *testing.T) {
+	mockKeyring(t)
+	stubStdinTerminal(t, false)
+
+	err := loginCmd.RunE(loginCmd, []string{"acme"})
+	if err == nil || !strings.Contains(err.Error(), "LOOPS_API_KEY") {
+		t.Fatalf("err = %v, want it to mention LOOPS_API_KEY", err)
+	}
+}
+
 func TestRunAuthLogin(t *testing.T) {
 	t.Run("persists endpoint after verification", func(t *testing.T) {
 		serveJSON(t, http.StatusOK, `{"teamName":"Staging"}`)

@@ -74,7 +74,7 @@ func Save(apiKey, name string) error {
 		return errors.New("a name is required — use --name to give this key a name")
 	}
 	if err := keyring.Set(keyringService, "key:"+name, apiKey); err != nil {
-		return fmt.Errorf("could not save to keyring: %w", err)
+		return fmt.Errorf("could not save to keyring: %w — set LOOPS_API_KEY to use the key without storing it", err)
 	}
 	pc, err := LoadPersistentConfig()
 	if err != nil {

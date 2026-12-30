@@ -72,6 +72,9 @@ func Load(teamOverride string) (*Config, error) {
 		if team == "" && len(pc.Teams) == 1 {
 			team = pc.Teams[0]
 		}
+		if team == "" && len(pc.Teams) > 1 {
+			return nil, errors.New("no stored key is selected — run `loops auth use <name>`, pass --team <name>, or set LOOPS_API_KEY")
+		}
 	}
 
 	cfg := &Config{
@@ -80,13 +83,13 @@ func Load(teamOverride string) (*Config, error) {
 	if team != "" {
 		key, err := keyring.Get(keyringService, "key:"+team)
 		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			return nil, fmt.Errorf("could not read keyring: %w", err)
+			return nil, fmt.Errorf("could not read keyring: %w — set LOOPS_API_KEY to use a key without it", err)
 		}
 		cfg.APIKey = key
 	}
 
 	if cfg.APIKey == "" {
-		return nil, errors.New("no active team set — run `loops auth login <name>` to authenticate")
+		return nil, errors.New("no API key found — set LOOPS_API_KEY, or run `loops auth login <name>` in a terminal to store a key")
 	}
 
 	return cfg, nil

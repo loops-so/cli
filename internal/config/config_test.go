@@ -1,8 +1,10 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zalando/go-keyring"
@@ -83,6 +85,11 @@ func TestLoad(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
+		for _, want := range []string{"LOOPS_API_KEY", "loops auth login"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q should mention %s", err, want)
+			}
+		}
 	})
 
 	t.Run("uses team override when provided", func(t *testing.T) {
@@ -124,6 +131,33 @@ func TestLoad(t *testing.T) {
 		_, err := Load("")
 		if err == nil {
 			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("asks to pick a key when several are stored and none is active", func(t *testing.T) {
+		setup(t)
+		t.Setenv("LOOPS_API_KEY", "")
+		SavePersistentConfig(&PersistentConfig{Teams: []string{"acme", "other"}})
+
+		_, err := Load("")
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+		for _, want := range []string{"loops auth use", "--team", "LOOPS_API_KEY"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q should mention %s", err, want)
+			}
+		}
+	})
+
+	t.Run("names LOOPS_API_KEY when the keyring cannot be read", func(t *testing.T) {
+		setup(t)
+		t.Setenv("LOOPS_API_KEY", "")
+		keyring.MockInitWithError(errors.New("locked"))
+
+		_, err := Load("acme")
+		if err == nil || !strings.Contains(err.Error(), "LOOPS_API_KEY") || !strings.Contains(err.Error(), "locked") {
+			t.Fatalf("err = %v, want the keyring error and LOOPS_API_KEY", err)
 		}
 	})
 

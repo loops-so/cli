@@ -18,9 +18,14 @@ var loginSkipVerify bool
 var loginCmd = &cobra.Command{
 	Use:   "login <name>",
 	Short: "Authenticate with your Loops API key",
+	Long:  "Authenticate with your Loops API key. To run commands without storing a key, set LOOPS_API_KEY instead.",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
+
+		if !stdinIsTerminal() {
+			return errors.New("no terminal to type the key in — set LOOPS_API_KEY instead")
+		}
 
 		fmt.Fprintln(os.Stderr, "Get your API key at https://app.loops.so/settings?page=api")
 		fmt.Fprint(os.Stderr, "Enter your API key: ")

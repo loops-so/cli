@@ -46,6 +46,23 @@ var rootCmd = &cobra.Command{
 	SilenceUsage:  true,
 }
 
+func helpSections(cmd *cobra.Command) []fang.HelpSection {
+	if cmd.HasParent() {
+		return nil
+	}
+	return []fang.HelpSection{
+		{Title: "environment", Items: []fang.HelpItem{
+			{Name: "LOOPS_API_KEY", Description: "Use this API key instead of a stored one. Get one at https://app.loops.so/settings?page=api"},
+		}},
+		{Title: "for agents", Items: []fang.HelpItem{
+			{Name: "LOOPS_API_KEY", Description: "Set it to run commands without logging in"},
+			{Name: "-o json", Description: "Print results as JSON"},
+			{Name: "loops agent-context", Description: "Print commands and flags as JSON"},
+			{Name: "https://loops.so/docs/cli", Description: "Read the docs"},
+		}},
+	}
+}
+
 func jsonAwareErrorHandler(w io.Writer, styles fang.Styles, err error) {
 	// fang always appends a period to error output. if err has a trailing period, strip it.
 	msg := strings.TrimRight(err.Error(), ".")
@@ -76,6 +93,7 @@ func Execute() {
 		rootCmd,
 		fang.WithVersion(version),
 		fang.WithErrorHandler(jsonAwareErrorHandler),
+		fang.WithHelpSections(helpSections),
 	)
 
 	checkForUpdate(os.Stderr)

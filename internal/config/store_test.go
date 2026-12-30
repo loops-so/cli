@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,6 +125,16 @@ func setup(t *testing.T) {
 }
 
 func TestSave(t *testing.T) {
+	t.Run("names LOOPS_API_KEY when the keyring cannot be written", func(t *testing.T) {
+		setup(t)
+		keyring.MockInitWithError(errors.New("locked"))
+
+		err := Save("some-key", "acme")
+		if err == nil || !strings.Contains(err.Error(), "LOOPS_API_KEY") || !strings.Contains(err.Error(), "locked") {
+			t.Fatalf("err = %v, want the keyring error and LOOPS_API_KEY", err)
+		}
+	})
+
 	t.Run("errors when name is empty", func(t *testing.T) {
 		setup(t)
 		if err := Save("my-key", ""); err == nil {
