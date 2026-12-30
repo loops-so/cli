@@ -13,6 +13,8 @@ loops [command] [flags]
 
 Run `loops --help` to see available commands, or `loops [command] --help` for details on a specific command.
 
+Run `loops instructions` for a short guide from API key to first email, written for people and agents.
+
 See [the docs](https://loops.so/docs/cli) for comprehensive usage.
 
 ## Installation

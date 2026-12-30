@@ -34,7 +34,7 @@ func TestHelpSections(t *testing.T) {
 		if err := fang.Execute(context.Background(), root, fang.WithHelpSections(helpSections)); err != nil {
 			t.Fatal(err)
 		}
-		for _, text := range []string{"FOR AGENTS", "LOOPS_API_KEY", "-o json", "https://loops.so/docs/cli"} {
+		for _, text := range []string{"FOR AGENTS", "LOOPS_API_KEY", "loops instructions", "-o json", "https://loops.so/docs/cli"} {
 			if got := strings.Contains(out.String(), text); got != tt.want {
 				t.Errorf("%v: help contains %q = %v, want %v", tt.args, text, got, tt.want)
 			}

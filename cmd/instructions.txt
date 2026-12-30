@@ -1,0 +1,43 @@
+Use the Loops CLI to manage contacts and send email from a terminal.
+
+SET UP
+  1. A person signs up at https://app.loops.so/register and creates an API key
+     at https://app.loops.so/settings?page=api
+  2. Set the key as LOOPS_API_KEY. This works without a terminal.
+  3. Check that the key is valid:
+     loops api-key
+  Email needs a verified sending domain: https://app.loops.so/settings?page=domain
+
+ADD A CONTACT (OPTIONAL)
+  This adds the person to your audience. Transactional email does not need it.
+  loops contacts create --email user@example.com --first-name Ada
+
+SEND A TRANSACTIONAL EMAIL
+  1. Create it. Keep the id, draftEmailMessageId and
+     draftEmailMessageContentRevisionId from the output.
+     loops transactional create --name "Order received" -o json
+  2. Write the content in LMX: https://loops.so/docs/creating-emails/lmx
+     Supply required data variables with --var x=... or --json-vars file.json
+     when you send.
+     --from-email is only the part before the @. Loops adds your sending domain.
+     loops email-messages update <draftEmailMessageId> --expected-revision-id <draftEmailMessageContentRevisionId> --from-name Acme --from-email hello --subject "We received your order" --lmx "<H1>Thanks for your order</H1><Paragraph>Hi {data.name}, we are getting it ready.</Paragraph>"
+  3. Publish it. Only published emails can be sent.
+     loops transactional publish <id>
+  4. Send it. Mail to @example.com and @test.com addresses succeeds but is not
+     delivered, so use one to test.
+     loops transactional send <id> --email user@example.com --var name=Ada --idempotency-key order-1001
+  Use a new idempotency key for each email, and reuse it only to retry that same
+  email. Loops remembers keys for 24 hours. An "already been processed" error
+  means the key was used, not that the email was delivered.
+
+BEFORE YOU ACT
+  Sends, publishes and deletes take effect right away, most without asking for
+  confirmation. Check with the user first.
+
+LEARN MORE
+  Results as JSON:                  add -o json
+  Commands and flags as JSON:       loops agent-context
+  One command:                      loops contacts create --help
+  Skills for coding agents:         loops skill install --all --global
+  Without a terminal, use the MCP server: https://loops.so/docs/mcp-server
+  Docs: https://loops.so/docs/cli

@@ -56,6 +56,7 @@ func helpSections(cmd *cobra.Command) []fang.HelpSection {
 		}},
 		{Title: "for agents", Items: []fang.HelpItem{
 			{Name: "LOOPS_API_KEY", Description: "Set it to run commands without logging in"},
+			{Name: "loops instructions", Description: "Print how to set up and send a first email"},
 			{Name: "-o json", Description: "Print results as JSON"},
 			{Name: "loops agent-context", Description: "Print commands and flags as JSON"},
 			{Name: "https://loops.so/docs/cli", Description: "Read the docs"},
