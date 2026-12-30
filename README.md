@@ -51,6 +51,12 @@ The CLI requires a Loops API key. Get one from [Settings > API](https://app.loop
 
 Store a key with `loops auth login <name>`. Run this again with a different name to store keys for multiple teams.
 
+In a script, pipe the key in with `--key-stdin`:
+
+```bash
+printf '%s' "$KEY" | loops auth login my-team --key-stdin
+```
+
 - `loops auth use <name>` — set a stored key as the default
 - `loops auth list` — list stored keys and see which is the default
 

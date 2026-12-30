@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -37,13 +39,80 @@ func TestAuthLoginReportsEndpoint(t *testing.T) {
 	}
 }
 
-func TestAuthLoginNeedsTerminal(t *testing.T) {
-	mockKeyring(t)
-	stubStdinTerminal(t, false)
+func TestAuthLoginWithoutTerminal(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		keyStdin bool
+		stdin    string
+		status   int
+		wantKey  string
+		wantErr  string
+	}{
+		{name: "asks for another way to pass the key", stdin: "secret-key\n", status: http.StatusOK, wantErr: "--key-stdin"},
+		{name: "reads the key from stdin", keyStdin: true, stdin: "secret-key\r\n", status: http.StatusOK, wantKey: "secret-key"},
+		{name: "rejects empty stdin", keyStdin: true, stdin: "\n", status: http.StatusOK, wantErr: "cannot be empty"},
+		{name: "rejects input that is too long", keyStdin: true, stdin: "secret-key" + strings.Repeat(" ", maxAPIKeyInput), status: http.StatusOK, wantErr: "too long"},
+		{name: "does not save a rejected key", keyStdin: true, stdin: "secret-key\n", status: http.StatusUnauthorized, wantErr: "verification failed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			serveJSON(t, tt.status, `{"teamName":"Acme"}`)
+			t.Setenv("LOOPS_API_KEY", "")
+			stubStdinTerminal(t, false)
+			loginKeyStdin = tt.keyStdin
+			t.Cleanup(func() { loginKeyStdin = false })
 
-	err := loginCmd.RunE(loginCmd, []string{"acme"})
-	if err == nil || !strings.Contains(err.Error(), "LOOPS_API_KEY") {
-		t.Fatalf("err = %v, want it to mention LOOPS_API_KEY", err)
+			command := *loginCmd
+			var out bytes.Buffer
+			command.SetOut(&out)
+			command.SetIn(strings.NewReader(tt.stdin))
+			err := command.RunE(&command, []string{"acme"})
+
+			if tt.wantErr == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if strings.Contains(fmt.Sprint(out.String(), err), "secret-key") {
+				t.Errorf("key was printed: %q, %v", out.String(), err)
+			}
+			saved, _ := config.Get("acme")
+			if saved != tt.wantKey {
+				t.Errorf("saved key = %q, want %q", saved, tt.wantKey)
+			}
+		})
+	}
+}
+
+func TestAuthLoginHidesKeyPassedAsFlagValue(t *testing.T) {
+	if args := os.Getenv("LOOPS_TEST_ARGS"); args != "" {
+		version = "dev" // skips the update check
+		os.Args = strings.Fields(args)
+		Execute()
+		return
+	}
+
+	for _, args := range []string{
+		"loops auth login acme --key-stdin=secret-key",
+		"loops -o json auth login acme --key-stdin=secret-key",
+	} {
+		t.Run(args, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			child := exec.Command(os.Args[0], "-test.run=^TestAuthLoginHidesKeyPassedAsFlagValue$")
+			child.Env = append(os.Environ(), "LOOPS_TEST_ARGS="+args, "LOOPS_CONFIG_DIR="+t.TempDir())
+			child.Stdout, child.Stderr = &stdout, &stderr
+
+			if err := child.Run(); err == nil {
+				t.Error("want a non-zero exit")
+			}
+			output := stdout.String() + stderr.String()
+			if strings.Contains(output, "secret-key") {
+				t.Errorf("key was printed: %q", output)
+			}
+			if !strings.Contains(output, "instead of passing it as a flag value") {
+				t.Errorf("output = %q, want it to explain the flag", output)
+			}
+		})
 	}
 }
 

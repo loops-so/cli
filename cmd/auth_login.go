@@ -4,16 +4,52 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
 	"github.com/loops-so/cli/internal/config"
 	"github.com/loops-so/loops-go"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
 
-var loginSkipVerify bool
+const maxAPIKeyInput = 4096
+
+var (
+	loginSkipVerify bool
+	loginKeyStdin   bool
+)
+
+func readAPIKey(cmd *cobra.Command, fromStdin bool) (string, error) {
+	var raw []byte
+	var err error
+	switch {
+	// a typed key always goes through the prompt, which hides it
+	case stdinIsTerminal():
+		fmt.Fprintln(os.Stderr, "Get your API key at https://app.loops.so/settings?page=api")
+		fmt.Fprint(os.Stderr, "Enter your API key: ")
+		raw, err = term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+	case fromStdin:
+		raw, err = io.ReadAll(io.LimitReader(cmd.InOrStdin(), maxAPIKeyInput+1))
+		if len(raw) > maxAPIKeyInput {
+			return "", errors.New("the piped input is too long to be an API key")
+		}
+	default:
+		return "", errors.New("no terminal to type the key in — pipe it in with --key-stdin, or set LOOPS_API_KEY instead")
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read API key: %w", err)
+	}
+
+	apiKey := strings.TrimSpace(string(raw))
+	if apiKey == "" {
+		return "", errors.New("API key cannot be empty")
+	}
+	return apiKey, nil
+}
 
 var loginCmd = &cobra.Command{
 	Use:   "login <name>",
@@ -23,21 +59,9 @@ var loginCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 
-		if !stdinIsTerminal() {
-			return errors.New("no terminal to type the key in — set LOOPS_API_KEY instead")
-		}
-
-		fmt.Fprintln(os.Stderr, "Get your API key at https://app.loops.so/settings?page=api")
-		fmt.Fprint(os.Stderr, "Enter your API key: ")
-		raw, err := term.ReadPassword(int(os.Stdin.Fd()))
-		fmt.Fprintln(os.Stderr)
+		apiKey, err := readAPIKey(cmd, loginKeyStdin)
 		if err != nil {
-			return fmt.Errorf("failed to read API key: %w", err)
-		}
-
-		apiKey := strings.TrimSpace(string(raw))
-		if apiKey == "" {
-			return fmt.Errorf("API key cannot be empty")
+			return err
 		}
 
 		result, err := runAuthLogin(apiKey, name, loginSkipVerify)
@@ -94,5 +118,14 @@ func runAuthLogin(apiKey, name string, skipVerify bool) (*loops.APIKeyResponse, 
 
 func init() {
 	loginCmd.Flags().BoolVar(&loginSkipVerify, "skip-verify", false, "Save the API key without verifying it")
+	// pflag's own error repeats the value, which may be the key
+	loginCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		var invalid *pflag.InvalidValueError
+		if errors.As(err, &invalid) && invalid.GetFlag().Name == "key-stdin" {
+			return errors.New("pipe the API key to stdin instead of passing it as a flag value")
+		}
+		return err
+	})
+	loginCmd.Flags().BoolVar(&loginKeyStdin, "key-stdin", false, "Read the API key from piped input")
 	authCmd.AddCommand(loginCmd)
 }
