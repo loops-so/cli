@@ -21,9 +21,9 @@ jobs:
         run: |
           INSTALL_DIR="$HOME/.loops-test"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            "$INSTALL_DIR/loops.exe" version
+            "$INSTALL_DIR/loops.exe" --version
           else
-            "$INSTALL_DIR/loops" version
+            "$INSTALL_DIR/loops" --version
           fi
 
   test-ps1:
@@ -38,4 +38,4 @@ jobs:
       - shell: pwsh
         run: |
           $InstallDir = "$env:TEMP\loops-test"
-          & "$InstallDir\loops.exe" version
+          & "$InstallDir\loops.exe" --version
