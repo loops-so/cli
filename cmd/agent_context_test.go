@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -214,6 +217,7 @@ func TestParsePositionals(t *testing.T) {
 	}{
 		{"login <name>", []Positional{{Name: "name", Required: true}}},
 		{"use [name]", []Positional{{Name: "name"}}},
+		{"use [name...]", []Positional{{Name: "name..."}}},
 		{"thing <a> <b>", []Positional{{Name: "a", Required: true}, {Name: "b", Required: true}}},
 		{"mixed <id> [extra]", []Positional{{Name: "id", Required: true}, {Name: "extra"}}},
 		{"get <footer-id>", []Positional{{Name: "footer-id", Required: true}}},
@@ -239,6 +243,69 @@ func walkAgentCommands(cmds []Command, fn func(Command)) {
 		fn(c)
 		walkAgentCommands(c.Commands, fn)
 	}
+}
+
+func TestAgentContextCmd(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		want    []string
+		wantErr string
+	}{
+		{args: []string{"contacts"}, want: []string{"contacts"}},
+		{args: []string{"contacts", "create"}, want: []string{"contacts", "create"}},
+		{args: []string{"contacts", "suppression", "check"}, want: []string{"contacts", "suppression", "check"}},
+		{args: []string{"nope"}, wantErr: `no command "nope" in agent-context`},
+		{args: []string{"contacts", "nope"}, wantErr: `no command "contacts nope" in agent-context`},
+	} {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			var out bytes.Buffer
+			command := *agentContextCmd
+			command.SetOut(&out)
+			err := command.RunE(&command, tt.args)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var ctx AgentContext
+			if err := json.Unmarshal(out.Bytes(), &ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(ctx.Commands) != 1 || !slices.Equal(ctx.Commands[0].Path, tt.want) {
+				t.Errorf("commands = %+v, want only %v", ctx.Commands, tt.want)
+			}
+			if len(ctx.GlobalFlags) == 0 {
+				t.Error("global flags missing")
+			}
+		})
+	}
+
+	t.Run("prints all of them on lines a default scanner can read", func(t *testing.T) {
+		var out bytes.Buffer
+		command := *agentContextCmd
+		command.SetOut(&out)
+		if err := command.RunE(&command, nil); err != nil {
+			t.Fatal(err)
+		}
+		var ctx AgentContext
+		if err := json.Unmarshal(out.Bytes(), &ctx); err != nil {
+			t.Fatal(err)
+		}
+		if want := buildAgentContext(rootCmd); !reflect.DeepEqual(ctx, want) {
+			t.Error("output differs from buildAgentContext")
+		}
+		lines := bufio.NewScanner(&out)
+		for lines.Scan() {
+		}
+		if err := lines.Err(); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func findAgentCommand(cmds []Command, path ...string) *Command {

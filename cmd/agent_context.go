@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"encoding/json"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -182,12 +185,37 @@ func extractFlagGroups(cmd *cobra.Command) FlagGroups {
 	return groups
 }
 
+// narrow keeps only the command at path, in the same shape as the full output.
+func (ctx *AgentContext) narrow(path []string) error {
+	commands := ctx.Commands
+	for i, name := range path {
+		j := slices.IndexFunc(commands, func(c Command) bool { return c.Name == name })
+		if j < 0 {
+			return fmt.Errorf("no command %q in agent-context", strings.Join(path[:i+1], " "))
+		}
+		ctx.Commands = commands[j : j+1]
+		commands = commands[j].Commands
+	}
+	return nil
+}
+
 var agentContextCmd = &cobra.Command{
-	Use:   "agent-context",
-	Short: "Print a JSON description of all CLI commands and flags",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		return printJSON(cmd.OutOrStdout(), buildAgentContext(rootCmd))
+	Use:     "agent-context [command...]",
+	Short:   "Print CLI commands and flags as JSON",
+	Long:    "Print CLI commands and flags as JSON. Pass a command as separate words to print only that command and its subcommands.",
+	Example: "loops agent-context contacts create",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		ctx := buildAgentContext(rootCmd)
+		if err := ctx.narrow(args); err != nil {
+			return err
+		}
+		// line breaks without indentation keep the output small and its lines short
+		out, err := json.MarshalIndent(ctx, "", "")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), string(out))
+		return err
 	},
 }
 

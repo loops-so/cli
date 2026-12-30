@@ -13,7 +13,7 @@ var requiredArgRe = regexp.MustCompile(`<([\w-]+)>`)
 // match both required `<name>` and optional `[name]` positionals
 // - capture group 1 is the required name (empty if optional)
 // - capture group 2 is the optional name (empty if required)
-var positionalArgRe = regexp.MustCompile(`<([\w-]+)>|\[([\w-]+)\]`)
+var positionalArgRe = regexp.MustCompile(`<([\w-]+)>|\[([\w-]+(?:\.\.\.)?)\]`)
 
 type Positional struct {
 	Name     string `json:"name"`
@@ -22,7 +22,7 @@ type Positional struct {
 
 // extract every positional argument from a Cobra `Use` string in the
 // order they appear. Required args use angle brackets (`<name>`);
-// optional args use square brackets (`[name]`).
+// optional args use square brackets (`[name]`, or `[name...]` when repeatable).
 func parsePositionals(use string) []Positional {
 	matches := positionalArgRe.FindAllStringSubmatch(use, -1)
 	out := make([]Positional, 0, len(matches))
